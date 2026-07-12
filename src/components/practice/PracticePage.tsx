@@ -63,6 +63,12 @@ export default function PracticePage({ materialId }: PracticePageProps) {
         </Link>
       </header>
 
+      {material.translationWarning && (
+        <p className="border-b border-amber-200 bg-amber-50 px-5 py-2 text-center text-xs text-amber-800">
+          {material.translationWarning}
+        </p>
+      )}
+
       <div className="mx-auto grid min-h-0 w-full max-w-[1500px] flex-1 grid-cols-1 gap-5 overflow-hidden p-4 md:p-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(360px,0.85fr)]">
         <section className="flex min-h-0 items-center overflow-hidden rounded-2xl bg-black/20 p-3 md:p-5">
           <div className="w-full">

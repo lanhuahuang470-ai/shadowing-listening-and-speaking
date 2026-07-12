@@ -41,10 +41,13 @@ export async function POST(request: NextRequest) {
 
     let subtitleContent: string | null = null
     let subtitles = null
+    let translationWarning: string | undefined
     if (subtitleFile) {
       subtitleContent = await subtitleFile.text()
     } else {
-      subtitles = await createAliyunBilingualSubtitles(mediaFile)
+      const generated = await createAliyunBilingualSubtitles(mediaFile)
+      subtitles = generated.subtitles
+      translationWarning = generated.translationWarning
     }
 
     return NextResponse.json({
@@ -52,6 +55,7 @@ export async function POST(request: NextRequest) {
       mediaType,
       subtitleContent,
       subtitles,
+      translationWarning,
       title: mediaFile.name.replace(/\.[^.]+$/, ''),
     })
   } catch (error) {

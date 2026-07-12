@@ -19,6 +19,7 @@ export interface Material {
   audioPath: string
   duration: number
   subtitles: SubtitleCue[]
+  translationWarning?: string
   createdAt: string
 }
 

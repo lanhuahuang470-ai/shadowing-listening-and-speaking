@@ -64,6 +64,7 @@ export default function HomePage() {
         audioPath: result.audioPath,
         duration: Math.round(duration),
         subtitles: Array.isArray(result.subtitles) ? result.subtitles : [],
+        translationWarning: typeof result.translationWarning === 'string' ? result.translationWarning : undefined,
       })
 
       router.push(`/practice/${material.id}`)

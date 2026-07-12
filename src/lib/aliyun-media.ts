@@ -5,6 +5,12 @@ const TRANSLATION_MODEL = 'qwen-mt-flash'
 const DEFAULT_API_BASE = 'https://dashscope.aliyuncs.com'
 const POLL_INTERVAL_MS = 3000
 const MAX_POLLS = 200
+const SENTENCES_PER_BATCH = 40
+const MIN_TRANSLATION_REQUEST_INTERVAL_MS = 8000
+const MAX_RETRIES = 4
+const RETRY_BASE_DELAY_MS = 10000
+
+let nextTranslationRequestAt = 0
 
 interface AliyunSentence {
   begin_time?: unknown
@@ -64,15 +70,30 @@ export function attachTranslations(cues: SubtitleCue[], translations: string[]):
   }))
 }
 
-export async function createAliyunBilingualSubtitles(file: File): Promise<SubtitleCue[]> {
+export interface SubtitleGenerationResult {
+  subtitles: SubtitleCue[]
+  translationWarning?: string
+}
+
+export async function createAliyunBilingualSubtitles(file: File): Promise<SubtitleGenerationResult> {
   const apiKey = requireApiKey()
   const temporaryUrl = await uploadTemporaryFile(file, apiKey)
   const taskId = await submitTranscription(temporaryUrl, apiKey)
   const resultUrl = await waitForTranscription(taskId, apiKey)
   const result = await fetchJson(resultUrl, { cache: 'no-store' }) as AliyunResult
   const cues = parseFileTranscription(result)
-  const translations = await translateEnglishSentences(cues.map(cue => cue.text), apiKey)
-  return attachTranslations(cues, translations)
+  try {
+    const translations = await translateEnglishSentences(cues.map(cue => cue.text), apiKey)
+    return { subtitles: attachTranslations(cues, translations) }
+  } catch (error) {
+    if (!isRateLimitError(error)) throw error
+
+    console.warn('Chinese translation is rate-limited. Saving timed English subtitles instead.')
+    return {
+      subtitles: cues,
+      translationWarning: '英文字幕已保存。阿里云翻译当前限流，中文翻译稍后可重新生成。',
+    }
+  }
 }
 
 async function uploadTemporaryFile(file: File, apiKey: string): Promise<string> {
@@ -153,34 +174,82 @@ async function waitForTranscription(taskId: string, apiKey: string): Promise<str
 async function translateEnglishSentences(sentences: string[], apiKey: string): Promise<string[]> {
   const translations: string[] = []
 
-  for (let index = 0; index < sentences.length; index += 4) {
-    const batch = sentences.slice(index, index + 4)
-    const values = await Promise.all(batch.map(sentence => translateSentence(sentence, apiKey)))
-    translations.push(...values)
+  for (let index = 0; index < sentences.length; index += SENTENCES_PER_BATCH) {
+    const batch = sentences.slice(index, index + SENTENCES_PER_BATCH)
+    console.log(`Translating batch ${Math.floor(index / SENTENCES_PER_BATCH) + 1} (${batch.length} sentences)...`)
+
+    translations.push(...await translateBatch(batch, apiKey))
   }
 
   return translations
 }
 
-async function translateSentence(sentence: string, apiKey: string): Promise<string> {
-  const response = await fetchJson(`${getApiBase()}/compatible-mode/v1/chat/completions`, {
+async function translateBatch(sentences: string[], apiKey: string): Promise<string[]> {
+  const numbered = sentences.map((s, i) => `${i + 1}. ${s}`).join('\n')
+  const response = await fetchJsonWithRetry(`${getApiBase()}/compatible-mode/v1/chat/completions`, {
     method: 'POST',
     headers: authHeaders(apiKey),
     body: JSON.stringify({
       model: TRANSLATION_MODEL,
-      messages: [{ role: 'user', content: sentence }],
+      messages: [{ role: 'user', content: numbered }],
       translation_options: {
         source_lang: 'English',
         target_lang: 'Chinese',
       },
     }),
   })
+
   const choices = isRecord(response) && Array.isArray(response.choices) ? response.choices : []
   const choice = isRecord(choices[0]) ? choices[0] : null
   const message = choice && isRecord(choice.message) ? choice.message : null
-  const translation = message && typeof message.content === 'string' ? message.content.trim() : ''
-  if (!translation) throw new Error('Aliyun returned an empty translation.')
-  return translation
+  const content = message && typeof message.content === 'string' ? message.content.trim() : ''
+
+  if (!content) throw new Error('Aliyun returned an empty batch translation.')
+
+  const lines = content.split('\n').map(l => l.trim()).filter(Boolean)
+  const translations: string[] = []
+
+  for (const line of lines) {
+    const match = line.match(/^\d+\.\s*(.*)$/)
+    translations.push(match ? match[1].trim() : line)
+  }
+
+  if (translations.length !== sentences.length) {
+    throw new Error(`Batch translation count mismatch: expected ${sentences.length}, got ${translations.length}`)
+  }
+
+  return translations
+}
+
+async function fetchJsonWithRetry(url: string, init?: RequestInit): Promise<unknown> {
+  let lastError: Error | null = null
+
+  for (let attempt = 0; attempt < MAX_RETRIES; attempt += 1) {
+    try {
+      await waitForTranslationSlot()
+      return await fetchJson(url, init)
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error))
+      if (!isRateLimitError(lastError)) throw lastError
+      if (attempt === MAX_RETRIES - 1) break
+
+      const waitMs = RETRY_BASE_DELAY_MS * Math.pow(2, attempt)
+      console.warn(`Translation rate-limited, retrying in ${waitMs}ms (attempt ${attempt + 1}/${MAX_RETRIES})...`)
+      await delay(waitMs)
+    }
+  }
+
+  throw lastError || new Error('Batch translation failed after retries.')
+}
+
+export function isRateLimitError(error: unknown): boolean {
+  return error instanceof Error && error.message.includes('429')
+}
+
+async function waitForTranslationSlot(): Promise<void> {
+  const waitMs = Math.max(0, nextTranslationRequestAt - Date.now())
+  if (waitMs > 0) await delay(waitMs)
+  nextTranslationRequestAt = Date.now() + MIN_TRANSLATION_REQUEST_INTERVAL_MS
 }
 
 async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {

@@ -11,6 +11,7 @@ export interface CreateMaterialData {
   audioPath: string
   duration: number
   subtitles: SubtitleCue[]
+  translationWarning?: string
 }
 
 interface MaterialIndex {
@@ -65,6 +66,7 @@ export function createLocalMaterialsStore(rootDir = process.cwd()) {
         audioPath: data.audioPath,
         duration: Math.max(0, data.duration),
         subtitles: data.subtitles,
+        translationWarning: data.translationWarning,
         createdAt: new Date().toISOString(),
       }
       await writeIndex({ version: 1, materials: [material, ...index.materials] })

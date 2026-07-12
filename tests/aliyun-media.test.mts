@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 
 import {
   attachTranslations,
+  isRateLimitError,
   parseFileTranscription,
   resolveTranscriptionUrl,
 } from '../src/lib/aliyun-media.ts'
@@ -52,4 +53,9 @@ test('rejects a translation count that does not match the subtitle count', () =>
   })
 
   assert.throws(() => attachTranslations(cues, []), /translation count/i)
+})
+
+test('recognizes Aliyun rate-limit failures', () => {
+  assert.equal(isRateLimitError(new Error('Aliyun API error (429): Too Many Requests')), true)
+  assert.equal(isRateLimitError(new Error('Aliyun API error (500): Internal Server Error')), false)
 })
