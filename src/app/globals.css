@@ -1,0 +1,284 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+
+  /* Surface — deep blue-black with subtle teal tint */
+  --bg-primary: oklch(10% 0.015 220);
+  --bg-secondary: oklch(13% 0.012 220);
+  --bg-card: oklch(16% 0.01 220);
+  --bg-card-hover: oklch(19% 0.012 220);
+  --bg-elevated: oklch(20% 0.015 220);
+  --bg-inset: oklch(8% 0.012 220);
+
+  /* Borders — barely visible, structural */
+  --border: oklch(22% 0.01 220);
+  --border-subtle: oklch(18% 0.008 220);
+  --border-active: oklch(30% 0.04 185);
+
+  /* Text — warm white, not harsh */
+  --text-primary: oklch(92% 0.01 80);
+  --text-secondary: oklch(60% 0.015 220);
+  --text-muted: oklch(42% 0.01 220);
+
+  /* Accent — deep teal, restrained */
+  --accent: oklch(72% 0.12 185);
+  --accent-hover: oklch(78% 0.14 185);
+  --accent-soft: oklch(72% 0.12 185 / 0.08);
+  --accent-glow: oklch(72% 0.12 185 / 0.03);
+
+  /* Phase colors — muted, not neon */
+  --phase-listen: oklch(68% 0.1 240);
+  --phase-read: oklch(72% 0.1 85);
+  --phase-shadow: oklch(72% 0.12 185);
+  --phase-record: oklch(65% 0.12 25);
+  --phase-retell: oklch(68% 0.1 300);
+
+  /* Semantic */
+  --green: oklch(68% 0.12 155);
+  --green-soft: oklch(68% 0.12 155 / 0.08);
+  --orange: oklch(72% 0.1 85);
+  --orange-soft: oklch(72% 0.1 85 / 0.08);
+  --red: oklch(65% 0.12 25);
+  --red-soft: oklch(65% 0.12 25 / 0.08);
+
+  /* Waveform */
+  --wave-color: oklch(25% 0.015 220);
+  --wave-progress: oklch(72% 0.12 185);
+  --wave-cursor: oklch(72% 0.12 185);
+
+  /* Scrollbar */
+  --scrollbar: oklch(22% 0.01 220);
+
+  /* Type scale — 1.25 major third */
+  --text-xs: 0.7rem;
+  --text-sm: 0.8125rem;
+  --text-base: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 2rem;
+  --text-3xl: 2.5rem;
+
+  /* Spacing rhythm base: 24px (1.5rem at 16px root) */
+  --space-unit: 1.5rem;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+
+  /* Surface — warm paper, still studio-like */
+  --bg-primary: oklch(94% 0.018 82);
+  --bg-secondary: oklch(91% 0.02 82);
+  --bg-card: oklch(88% 0.018 82);
+  --bg-card-hover: oklch(85% 0.02 82);
+  --bg-elevated: oklch(98% 0.012 82);
+  --bg-inset: oklch(90% 0.014 82);
+
+  --border: oklch(79% 0.018 82);
+  --border-subtle: oklch(85% 0.014 82);
+  --border-active: oklch(58% 0.065 185);
+
+  --text-primary: oklch(24% 0.018 230);
+  --text-secondary: oklch(43% 0.02 230);
+  --text-muted: oklch(57% 0.016 230);
+
+  --accent: oklch(50% 0.1 185);
+  --accent-hover: oklch(44% 0.11 185);
+  --accent-soft: oklch(50% 0.1 185 / 0.1);
+  --accent-glow: oklch(50% 0.1 185 / 0.04);
+
+  --phase-listen: oklch(51% 0.09 240);
+  --phase-read: oklch(55% 0.09 85);
+  --phase-shadow: oklch(50% 0.1 185);
+  --phase-record: oklch(52% 0.11 25);
+  --phase-retell: oklch(51% 0.09 300);
+
+  --green: oklch(48% 0.11 155);
+  --green-soft: oklch(48% 0.11 155 / 0.1);
+  --orange: oklch(55% 0.1 85);
+  --orange-soft: oklch(55% 0.1 85 / 0.1);
+  --red: oklch(52% 0.11 25);
+  --red-soft: oklch(52% 0.11 25 / 0.1);
+
+  --wave-color: oklch(82% 0.018 230);
+  --wave-progress: oklch(50% 0.1 185);
+  --wave-cursor: oklch(44% 0.11 185);
+  --scrollbar: oklch(78% 0.018 230);
+}
+
+@theme inline {
+  --color-bg-primary: var(--bg-primary);
+  --color-bg-secondary: var(--bg-secondary);
+  --color-bg-card: var(--bg-card);
+  --color-bg-card-hover: var(--bg-card-hover);
+  --color-bg-elevated: var(--bg-elevated);
+  --color-bg-inset: var(--bg-inset);
+  --color-border: var(--border);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-active: var(--border-active);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-phase-listen: var(--phase-listen);
+  --color-phase-read: var(--phase-read);
+  --color-phase-shadow: var(--phase-shadow);
+  --color-phase-record: var(--phase-record);
+  --color-phase-retell: var(--phase-retell);
+  --color-green: var(--green);
+  --color-green-soft: var(--green-soft);
+  --color-orange: var(--orange);
+  --color-orange-soft: var(--orange-soft);
+  --color-red: var(--red);
+  --color-red-soft: var(--red-soft);
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+
+html {
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  line-height: 1.6;
+}
+
+/* Scrollbar — barely there */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
+}
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar);
+  border-radius: 2px;
+}
+
+/* Selection */
+::selection {
+  background: var(--accent-soft);
+}
+
+/* Focus ring — accessible but on-brand */
+:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Subtitle text — optimized for reading English */
+.subtitle-text {
+  font-size: 1.0625rem;
+  line-height: 1.75;
+  letter-spacing: 0.01em;
+  font-feature-settings: 'kern' 1, 'liga' 1;
+}
+
+.subtitle-mark {
+  position: relative;
+  border-radius: 2px;
+  cursor: pointer;
+  text-decoration-line: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.22em;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.subtitle-mark-symbol {
+  display: inline-block;
+  margin-left: 0.08em;
+  font-size: 0.78em;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: 0.32em;
+}
+
+.subtitle-mark:hover,
+.subtitle-mark:focus-visible {
+  background: var(--accent-soft);
+}
+
+.subtitle-mark[data-note]:hover::after,
+.subtitle-mark[data-note]:focus-visible::after {
+  content: attr(data-note);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  z-index: 90;
+  width: max-content;
+  max-width: 260px;
+  transform: translateX(-50%);
+  white-space: normal;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  padding: 0.45rem 0.6rem;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  letter-spacing: 0;
+  box-shadow: 0 10px 24px oklch(0% 0 0 / 0.28);
+  pointer-events: none;
+}
+
+.subtitle-mark-stress {
+  color: var(--text-primary);
+  text-decoration-color: var(--accent);
+}
+
+.subtitle-mark-rise {
+  text-decoration-color: var(--green);
+}
+
+.subtitle-mark-rise .subtitle-mark-symbol {
+  color: var(--green);
+}
+
+.subtitle-mark-fall {
+  text-decoration-color: var(--red);
+}
+
+.subtitle-mark-fall .subtitle-mark-symbol {
+  color: var(--red);
+}
+
+.subtitle-mark-fall-rise {
+  text-decoration-style: double;
+  text-decoration-color: var(--phase-retell);
+}
+
+.subtitle-mark-fall-rise .subtitle-mark-symbol {
+  color: var(--phase-retell);
+}
+
+.subtitle-mark-linking {
+  text-decoration-style: wavy;
+  text-decoration-color: var(--orange);
+}
+
+.subtitle-mark-reduced {
+  color: var(--text-muted);
+  text-decoration-style: dotted;
+  text-decoration-color: var(--text-muted);
+}
+
+/* Active subtitle pulse */
+@keyframes cue-enter {
+  from { opacity: 0.6; transform: translateX(-4px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.cue-active {
+  animation: cue-enter 0.2s ease-out;
+}
+
+/* Phase bar segment glow */
+.phase-glow {
+  box-shadow: 0 0 8px currentColor;
+}
