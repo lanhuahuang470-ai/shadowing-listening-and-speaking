@@ -2,8 +2,9 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { verifyAuthToken, getAuthCookieName, isPasswordEnabled } from '@/lib/auth'
 
 const LOGIN_PATH = '/login'
+const LOGIN_API_PATH = '/api/auth/login'
 // 这些路径即使未登录也允许访问
-const PUBLIC_PATHS = [LOGIN_PATH, '/favicon.ico']
+const PUBLIC_PATHS = [LOGIN_PATH, LOGIN_API_PATH, '/favicon.ico']
 
 export default function proxy(request: NextRequest) {
   // 没有设置密码就放行（本地开发模式）
