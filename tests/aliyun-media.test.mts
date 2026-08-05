@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import {
   attachTranslations,
   isRateLimitError,
+  isRetryableUploadError,
+  parseTaggedTranslations,
   parseFileTranscription,
   resolveTranscriptionUrl,
 } from '../src/lib/aliyun-media.ts'
@@ -58,4 +60,20 @@ test('rejects a translation count that does not match the subtitle count', () =>
 test('recognizes Aliyun rate-limit failures', () => {
   assert.equal(isRateLimitError(new Error('Aliyun API error (429): Too Many Requests')), true)
   assert.equal(isRateLimitError(new Error('Aliyun API error (500): Internal Server Error')), false)
+})
+
+test('recognizes temporary socket-buffer failures as retryable uploads', () => {
+  const error = new Error('fetch failed') as Error & { cause?: unknown }
+  error.cause = Object.assign(new Error('write ENOBUFS'), { code: 'ENOBUFS' })
+
+  assert.equal(isRetryableUploadError(error), true)
+  assert.equal(isRetryableUploadError(new Error('Invalid upload policy')), false)
+})
+
+test('orders tagged translations by their source sentence number', () => {
+  assert.deepEqual(
+    parseTaggedTranslations('[2] 第二句\n[1] 第一句', 2),
+    ['第一句', '第二句']
+  )
+  assert.throws(() => parseTaggedTranslations('[1] 只有一句', 2), /missing translation/i)
 })

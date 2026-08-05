@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Loader2, Upload } from 'lucide-react'
-import { getMaterial } from '@/lib/materials'
+import { getMaterial, updateMaterialSubtitles } from '@/lib/materials'
 import SubtitleDisplay from './SubtitleDisplay'
 import VideoPlayer, { type VideoPlayerHandle } from './VideoPlayer'
 import type { Material, SubtitleCue } from '@/lib/types'
@@ -29,6 +29,11 @@ export default function PracticePage({ materialId }: PracticePageProps) {
     playerRef.current?.seekTo(cue.startTime)
     setCurrentTime(cue.startTime)
   }, [])
+
+  const handleSubtitlesChange = useCallback(async (subtitles: SubtitleCue[]) => {
+    const updated = await updateMaterialSubtitles(materialId, subtitles)
+    setMaterial(updated)
+  }, [materialId])
 
   if (material === undefined) {
     return (
@@ -95,6 +100,7 @@ export default function PracticePage({ materialId }: PracticePageProps) {
             subtitles={material.subtitles}
             currentTime={currentTime}
             onCueClick={handleCueClick}
+            onSubtitlesChange={handleSubtitlesChange}
           />
         </section>
       </div>

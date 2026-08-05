@@ -8,9 +8,20 @@ import { nanoid } from 'nanoid'
 import { createAliyunBilingualSubtitles } from '@/lib/aliyun-media'
 
 const DATA_DIR = join(process.cwd(), 'data', 'materials')
+// 单个文件最大 200 MB，防止超大文件占用磁盘和流量
+const MAX_UPLOAD_BYTES = 200 * 1024 * 1024
 
 export async function POST(request: NextRequest) {
   try {
+    // 先检查 Content-Length，尽早拒绝超大请求
+    const contentLength = request.headers.get('content-length')
+    if (contentLength && Number(contentLength) > MAX_UPLOAD_BYTES) {
+      return NextResponse.json(
+        { error: '文件太大，最大支持 200 MB' },
+        { status: 413 }
+      )
+    }
+
     const formData = await request.formData()
     const mediaFile = (formData.get('media') || formData.get('audio')) as File | null
     const subtitleFile = formData.get('subtitle') as File | null
@@ -45,7 +56,7 @@ export async function POST(request: NextRequest) {
     if (subtitleFile) {
       subtitleContent = await subtitleFile.text()
     } else {
-      const generated = await createAliyunBilingualSubtitles(mediaFile)
+      const generated = await createAliyunBilingualSubtitles(mediaPath, mediaFile.name)
       subtitles = generated.subtitles
       translationWarning = generated.translationWarning
     }

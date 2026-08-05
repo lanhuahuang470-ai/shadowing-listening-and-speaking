@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
-import { Readable } from 'node:stream'
 
 const DATA_DIR = join(process.cwd(), 'data', 'materials')
 
@@ -48,9 +47,9 @@ export async function GET(
       }
 
       const { start, end } = byteRange
-      const stream = createReadStream(filePath, { start, end })
+      const stream = createResponseStream(filePath, { start, end })
 
-      return new NextResponse(Readable.toWeb(stream) as ReadableStream<Uint8Array>, {
+      return new NextResponse(stream, {
         status: 206,
         headers: {
           'Content-Type': contentType,
@@ -62,9 +61,9 @@ export async function GET(
       })
     }
 
-    const stream = createReadStream(filePath)
+    const stream = createResponseStream(filePath)
 
-    return new NextResponse(Readable.toWeb(stream) as ReadableStream<Uint8Array>, {
+    return new NextResponse(stream, {
       headers: {
         'Content-Type': contentType,
         'Content-Length': fileStat.size.toString(),
@@ -75,6 +74,45 @@ export async function GET(
   } catch {
     return NextResponse.json({ error: 'File not found' }, { status: 404 })
   }
+}
+
+function createResponseStream(filePath: string, options?: { start: number; end: number }): ReadableStream<Uint8Array> {
+  const fileStream = createReadStream(filePath, options)
+  let cancelled = false
+
+  return new ReadableStream({
+    start(controller) {
+      fileStream.on('data', chunk => {
+        if (cancelled) return
+        try {
+          controller.enqueue(typeof chunk === 'string' ? new TextEncoder().encode(chunk) : chunk)
+        } catch {
+          cancelled = true
+          fileStream.destroy()
+        }
+      })
+      fileStream.on('end', () => {
+        if (cancelled) return
+        try {
+          controller.close()
+        } catch {
+          cancelled = true
+        }
+      })
+      fileStream.on('error', error => {
+        if (cancelled) return
+        try {
+          controller.error(error)
+        } catch {
+          cancelled = true
+        }
+      })
+    },
+    cancel() {
+      cancelled = true
+      fileStream.destroy()
+    },
+  })
 }
 
 function parseByteRange(rangeHeader: string, size: number): { start: number; end: number } | null {

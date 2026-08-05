@@ -1,4 +1,4 @@
-import type { Material } from './types'
+import type { Material, SubtitleCue } from './types'
 import type { CreateMaterialData } from './server-materials'
 
 async function readJson<T>(response: Response): Promise<T> {
@@ -32,4 +32,21 @@ export async function createMaterial(data: CreateMaterialData): Promise<Material
     })
   )
   return body.material
+}
+
+export async function updateMaterialSubtitles(id: string, subtitles: SubtitleCue[]): Promise<Material> {
+  const body = await readJson<{ material: Material }>(
+    await fetch(`/api/materials/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subtitles }),
+    })
+  )
+  return body.material
+}
+
+export async function deleteMaterial(id: string): Promise<void> {
+  await readJson<{ deleted: true }>(
+    await fetch(`/api/materials/${id}`, { method: 'DELETE' })
+  )
 }

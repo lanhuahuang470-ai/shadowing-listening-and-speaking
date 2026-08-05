@@ -39,6 +39,9 @@ DASHSCOPE_API_KEY=你的阿里云百炼_API_Key
 
 ```env
 DASHSCOPE_API_BASE_URL=https://dashscope.aliyuncs.com
+# 访问密码：设置后所有页面和 API 都需要登录才能访问
+# 不设置则不启用登录（适合本地开发）
+ACCESS_PASSWORD=你想设置的访问密码
 ```
 
 ## 本地运行

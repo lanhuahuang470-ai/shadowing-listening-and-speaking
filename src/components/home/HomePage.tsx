@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Clock3, Loader2, Play, Upload, Video } from 'lucide-react'
-import { createMaterial, getAllMaterials } from '@/lib/materials'
+import { Clock3, Loader2, Play, Trash2, Upload, Video } from 'lucide-react'
+import { createMaterial, deleteMaterial, getAllMaterials } from '@/lib/materials'
 import type { Material } from '@/lib/types'
 
 type UploadState = 'idle' | 'uploading' | 'processing'
@@ -16,6 +16,8 @@ export default function HomePage() {
   const [error, setError] = useState('')
   const [history, setHistory] = useState<Material[]>([])
   const [historyLoading, setHistoryLoading] = useState(true)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [historyError, setHistoryError] = useState('')
 
   useEffect(() => {
     let active = true
@@ -41,6 +43,14 @@ export default function HomePage() {
 
   const handleVideo = async (file: File) => {
     setError('')
+
+    // 前端先检查大小，避免浪费上传流量
+    const maxSize = 200 * 1024 * 1024
+    if (file.size > maxSize) {
+      setError('文件太大，最大支持 200 MB。')
+      return
+    }
+
     setState('uploading')
 
     try {
@@ -71,6 +81,24 @@ export default function HomePage() {
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : '视频处理失败，请重试。')
       setState('idle')
+    }
+  }
+
+  const handleDelete = async (material: Material) => {
+    const confirmed = window.confirm(
+      `确定删除“${material.title}”吗？\n\n本地视频文件和字幕记录会一起删除，此操作无法撤销。`
+    )
+    if (!confirmed) return
+
+    setHistoryError('')
+    setDeletingId(material.id)
+    try {
+      await deleteMaterial(material.id)
+      setHistory(current => current.filter(item => item.id !== material.id))
+    } catch (deleteError) {
+      setHistoryError(deleteError instanceof Error ? deleteError.message : '删除失败，请重试。')
+    } finally {
+      setDeletingId(null)
     }
   }
 
@@ -139,6 +167,12 @@ export default function HomePage() {
             )}
           </div>
 
+          {historyError && (
+            <div className="mb-3 rounded-lg border border-red/20 bg-red/5 px-4 py-3 text-[13px] text-red">
+              {historyError}
+            </div>
+          )}
+
           {historyLoading ? (
             <div className="flex h-24 items-center justify-center text-text-muted">
               <Loader2 size={17} className="animate-spin" />
@@ -150,24 +184,40 @@ export default function HomePage() {
           ) : (
             <div className="grid gap-2 sm:grid-cols-2">
               {history.map(material => (
-                <Link
+                <div
                   key={material.id}
-                  href={`/practice/${material.id}`}
-                  className="group flex min-w-0 items-center gap-3 rounded-xl border border-border-subtle bg-bg-secondary px-4 py-3.5 transition-colors hover:border-border-active hover:bg-bg-card"
+                  className="group flex min-w-0 items-center rounded-xl border border-border-subtle bg-bg-secondary transition-colors hover:border-border-active hover:bg-bg-card"
                 >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
-                    <Play size={15} className="ml-0.5" />
-                  </span>
-                  <span className="min-w-0 flex-1 text-left">
-                    <span className="block truncate text-[13px] font-medium text-text-primary">
-                      {material.title}
+                  <Link
+                    href={`/practice/${material.id}`}
+                    className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3.5"
+                  >
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+                      <Play size={15} className="ml-0.5" />
                     </span>
-                    <span className="mt-1 flex items-center gap-1.5 text-[11px] text-text-muted">
-                      <Clock3 size={11} />
-                      {formatDuration(material.duration)} · {material.subtitles.length} 句字幕
+                    <span className="min-w-0 flex-1 text-left">
+                      <span className="block truncate text-[13px] font-medium text-text-primary">
+                        {material.title}
+                      </span>
+                      <span className="mt-1 flex items-center gap-1.5 text-[11px] text-text-muted">
+                        <Clock3 size={11} />
+                        {formatDuration(material.duration)} · {material.subtitles.length} 句字幕
+                      </span>
                     </span>
-                  </span>
-                </Link>
+                  </Link>
+                  <button
+                    type="button"
+                    aria-label={`删除 ${material.title}`}
+                    title="删除本地视频和记录"
+                    disabled={deletingId === material.id}
+                    onClick={() => void handleDelete(material)}
+                    className="mr-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-red/10 hover:text-red focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red/50 disabled:cursor-wait disabled:opacity-50"
+                  >
+                    {deletingId === material.id
+                      ? <Loader2 size={15} className="animate-spin" />
+                      : <Trash2 size={15} />}
+                  </button>
+                </div>
               ))}
             </div>
           )}

@@ -1,0 +1,38 @@
+import { NextResponse, type NextRequest } from 'next/server'
+import { verifyAuthToken, getAuthCookieName, isPasswordEnabled } from '@/lib/auth'
+
+const LOGIN_PATH = '/login'
+// 这些路径即使未登录也允许访问
+const PUBLIC_PATHS = [LOGIN_PATH, '/favicon.ico']
+
+export default function proxy(request: NextRequest) {
+  // 没有设置密码就放行（本地开发模式）
+  if (!isPasswordEnabled()) return NextResponse.next()
+
+  const { pathname } = request.nextUrl
+
+  // 登录页和公开资源放行
+  if (PUBLIC_PATHS.some(p => pathname === p || pathname.startsWith(`${p}/`))) {
+    return NextResponse.next()
+  }
+
+  const token = request.cookies.get(getAuthCookieName())?.value
+
+  if (!verifyAuthToken(token)) {
+    // 未登录，跳转到登录页，带上原始路径以便登录后跳回
+    const loginUrl = new URL(LOGIN_PATH, request.url)
+    if (pathname !== '/' && !pathname.startsWith('/api/')) {
+      loginUrl.searchParams.set('next', pathname)
+    }
+    return NextResponse.redirect(loginUrl)
+  }
+
+  return NextResponse.next()
+}
+
+export const config = {
+  matcher: [
+    // 匹配所有页面和 API，除了 Next.js 内部资源和静态资源
+    '/((?!_next/static|_next/image|_next/data).*)',
+  ],
+}

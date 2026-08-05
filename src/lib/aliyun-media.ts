@@ -1,14 +1,18 @@
 import type { SubtitleCue } from './types'
+import { openAsBlob } from 'node:fs'
 
 const ASR_MODEL = 'qwen3-asr-flash-filetrans'
 const TRANSLATION_MODEL = 'qwen-mt-flash'
 const DEFAULT_API_BASE = 'https://dashscope.aliyuncs.com'
 const POLL_INTERVAL_MS = 3000
 const MAX_POLLS = 200
-const SENTENCES_PER_BATCH = 40
+const SENTENCES_PER_BATCH = 10
 const MIN_TRANSLATION_REQUEST_INTERVAL_MS = 8000
 const MAX_RETRIES = 4
 const RETRY_BASE_DELAY_MS = 10000
+const MAX_FORMAT_ATTEMPTS = 2
+const MAX_TEMPORARY_UPLOAD_ATTEMPTS = 3
+const TEMPORARY_UPLOAD_RETRY_DELAY_MS = 5000
 
 let nextTranslationRequestAt = 0
 
@@ -24,6 +28,17 @@ interface AliyunTranscription {
 
 interface AliyunResult {
   transcripts?: AliyunTranscription[]
+}
+
+class TranslationFormatError extends Error {}
+
+class AliyunApiError extends Error {
+  readonly status: number
+
+  constructor(status: number, message: string) {
+    super(`Aliyun API error (${status}): ${message}`)
+    this.status = status
+  }
 }
 
 export function parseFileTranscription(result: AliyunResult): SubtitleCue[] {
@@ -75,9 +90,9 @@ export interface SubtitleGenerationResult {
   translationWarning?: string
 }
 
-export async function createAliyunBilingualSubtitles(file: File): Promise<SubtitleGenerationResult> {
+export async function createAliyunBilingualSubtitles(filePath: string, filename: string): Promise<SubtitleGenerationResult> {
   const apiKey = requireApiKey()
-  const temporaryUrl = await uploadTemporaryFile(file, apiKey)
+  const temporaryUrl = await uploadTemporaryFile(filePath, filename, apiKey)
   const taskId = await submitTranscription(temporaryUrl, apiKey)
   const resultUrl = await waitForTranscription(taskId, apiKey)
   const result = await fetchJson(resultUrl, { cache: 'no-store' }) as AliyunResult
@@ -86,17 +101,17 @@ export async function createAliyunBilingualSubtitles(file: File): Promise<Subtit
     const translations = await translateEnglishSentences(cues.map(cue => cue.text), apiKey)
     return { subtitles: attachTranslations(cues, translations) }
   } catch (error) {
-    if (!isRateLimitError(error)) throw error
+    if (!isRateLimitError(error) && !(error instanceof TranslationFormatError) && !isBadRequestError(error)) throw error
 
-    console.warn('Chinese translation is rate-limited. Saving timed English subtitles instead.')
+    console.warn('Chinese translation could not be completed. Saving timed English subtitles instead.', error)
     return {
       subtitles: cues,
-      translationWarning: '英文字幕已保存。阿里云翻译当前限流，中文翻译稍后可重新生成。',
+      translationWarning: '英文字幕已保存。阿里云暂未返回完整的中文翻译，稍后可重新生成。',
     }
   }
 }
 
-async function uploadTemporaryFile(file: File, apiKey: string): Promise<string> {
+async function uploadTemporaryFile(filePath: string, filename: string, apiKey: string): Promise<string> {
   const base = getApiBase()
   const policy = await fetchJson(
     `${base}/api/v1/uploads?action=getPolicy&model=${encodeURIComponent(ASR_MODEL)}`,
@@ -105,8 +120,9 @@ async function uploadTemporaryFile(file: File, apiKey: string): Promise<string> 
   const data = readRecordField(policy, 'data')
   const uploadHost = readStringField(data, 'upload_host')
   const uploadDir = readStringField(data, 'upload_dir')
-  const key = `${uploadDir}/${sanitizeFilename(file.name)}`
+  const key = `${uploadDir}/${sanitizeFilename(filename)}`
   const form = new FormData()
+  const file = await openAsBlob(filePath)
 
   form.append('OSSAccessKeyId', readStringField(data, 'oss_access_key_id'))
   form.append('Signature', readStringField(data, 'signature'))
@@ -115,12 +131,23 @@ async function uploadTemporaryFile(file: File, apiKey: string): Promise<string> 
   form.append('x-oss-forbid-overwrite', readStringField(data, 'x_oss_forbid_overwrite'))
   form.append('key', key)
   form.append('success_action_status', '200')
-  form.append('file', file, file.name)
+  form.append('file', file, filename)
 
-  const response = await fetch(uploadHost, { method: 'POST', body: form })
-  if (!response.ok) throw new Error(`Aliyun temporary upload failed (${response.status}).`)
+  for (let attempt = 0; attempt < MAX_TEMPORARY_UPLOAD_ATTEMPTS; attempt += 1) {
+    try {
+      const response = await fetch(uploadHost, { method: 'POST', body: form })
+      if (!response.ok) throw new Error(`Aliyun temporary upload failed (${response.status}).`)
+      return `oss://${key}`
+    } catch (error) {
+      if (!isRetryableUploadError(error) || attempt === MAX_TEMPORARY_UPLOAD_ATTEMPTS - 1) throw error
 
-  return `oss://${key}`
+      const waitMs = TEMPORARY_UPLOAD_RETRY_DELAY_MS * (attempt + 1)
+      console.warn(`Temporary media upload hit a socket buffer limit, retrying in ${waitMs}ms (attempt ${attempt + 1}/${MAX_TEMPORARY_UPLOAD_ATTEMPTS})...`)
+      await delay(waitMs)
+    }
+  }
+
+  throw new Error('Aliyun temporary upload failed after retries.')
 }
 
 async function submitTranscription(fileUrl: string, apiKey: string): Promise<string> {
@@ -185,40 +212,71 @@ async function translateEnglishSentences(sentences: string[], apiKey: string): P
 }
 
 async function translateBatch(sentences: string[], apiKey: string): Promise<string[]> {
-  const numbered = sentences.map((s, i) => `${i + 1}. ${s}`).join('\n')
-  const response = await fetchJsonWithRetry(`${getApiBase()}/compatible-mode/v1/chat/completions`, {
-    method: 'POST',
-    headers: authHeaders(apiKey),
-    body: JSON.stringify({
-      model: TRANSLATION_MODEL,
-      messages: [{ role: 'user', content: numbered }],
-      translation_options: {
-        source_lang: 'English',
-        target_lang: 'Chinese',
-      },
-    }),
-  })
+  try {
+    return await translateBatchOnce(sentences, apiKey)
+  } catch (error) {
+    if (!isBadRequestError(error) || sentences.length === 1) throw error
 
-  const choices = isRecord(response) && Array.isArray(response.choices) ? response.choices : []
-  const choice = isRecord(choices[0]) ? choices[0] : null
-  const message = choice && isRecord(choice.message) ? choice.message : null
-  const content = message && typeof message.content === 'string' ? message.content.trim() : ''
+    const middle = Math.ceil(sentences.length / 2)
+    console.warn(`Aliyun rejected a ${sentences.length}-sentence translation batch. Splitting it into smaller requests.`)
+    const first = await translateBatch(sentences.slice(0, middle), apiKey)
+    const second = await translateBatch(sentences.slice(middle), apiKey)
+    return [...first, ...second]
+  }
+}
 
-  if (!content) throw new Error('Aliyun returned an empty batch translation.')
+async function translateBatchOnce(sentences: string[], apiKey: string): Promise<string[]> {
+  const tagged = sentences.map((sentence, index) => `[${index + 1}] ${sentence}`).join('\n')
 
-  const lines = content.split('\n').map(l => l.trim()).filter(Boolean)
-  const translations: string[] = []
+  for (let attempt = 0; attempt < MAX_FORMAT_ATTEMPTS; attempt += 1) {
+    const response = await fetchJsonWithRetry(`${getApiBase()}/compatible-mode/v1/chat/completions`, {
+      method: 'POST',
+      headers: authHeaders(apiKey),
+      body: JSON.stringify({
+        model: TRANSLATION_MODEL,
+        messages: [{ role: 'user', content: tagged }],
+        translation_options: {
+          source_lang: 'English',
+          target_lang: 'Chinese',
+        },
+      }),
+    })
 
-  for (const line of lines) {
-    const match = line.match(/^\d+\.\s*(.*)$/)
-    translations.push(match ? match[1].trim() : line)
+    const choices = isRecord(response) && Array.isArray(response.choices) ? response.choices : []
+    const choice = isRecord(choices[0]) ? choices[0] : null
+    const message = choice && isRecord(choice.message) ? choice.message : null
+    const content = message && typeof message.content === 'string' ? message.content.trim() : ''
+
+    try {
+      return parseTaggedTranslations(content, sentences.length)
+    } catch (error) {
+      if (!(error instanceof TranslationFormatError) || attempt === MAX_FORMAT_ATTEMPTS - 1) throw error
+      console.warn('Aliyun translation omitted a sentence, retrying the batch once.')
+      await delay(MIN_TRANSLATION_REQUEST_INTERVAL_MS)
+    }
   }
 
-  if (translations.length !== sentences.length) {
-    throw new Error(`Batch translation count mismatch: expected ${sentences.length}, got ${translations.length}`)
+  throw new TranslationFormatError('Aliyun returned an incomplete batch translation.')
+}
+
+export function parseTaggedTranslations(content: string, expectedCount: number): string[] {
+  if (!content) throw new TranslationFormatError('Aliyun returned an empty batch translation.')
+
+  const translations = new Map<number, string>()
+  for (const line of content.split('\n').map(value => value.trim()).filter(Boolean)) {
+    const match = line.match(/^\[(\d+)\]\s*(.+)$/)
+    if (!match) continue
+    const index = Number(match[1])
+    const translation = match[2].trim()
+    if (index >= 1 && index <= expectedCount && translation) translations.set(index, translation)
   }
 
-  return translations
+  const ordered = Array.from({ length: expectedCount }, (_, index) => translations.get(index + 1))
+  if (ordered.some(translation => !translation)) {
+    throw new TranslationFormatError(`Aliyun is missing translation lines: expected ${expectedCount}, got ${translations.size}`)
+  }
+
+  return ordered as string[]
 }
 
 async function fetchJsonWithRetry(url: string, init?: RequestInit): Promise<unknown> {
@@ -243,7 +301,16 @@ async function fetchJsonWithRetry(url: string, init?: RequestInit): Promise<unkn
 }
 
 export function isRateLimitError(error: unknown): boolean {
-  return error instanceof Error && error.message.includes('429')
+  return error instanceof AliyunApiError ? error.status === 429 : error instanceof Error && error.message.includes('429')
+}
+
+export function isRetryableUploadError(error: unknown): boolean {
+  const code = getErrorCode(error)
+  return code === 'ENOBUFS' || code === 'ECONNRESET' || code === 'ETIMEDOUT'
+}
+
+function isBadRequestError(error: unknown): boolean {
+  return error instanceof AliyunApiError && error.status === 400
 }
 
 async function waitForTranslationSlot(): Promise<void> {
@@ -256,8 +323,12 @@ async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
   const response = await fetch(url, init)
   const body = await response.json().catch(() => null)
   if (!response.ok) {
-    const message = isRecord(body) && typeof body.message === 'string' ? body.message : response.statusText
-    throw new Error(`Aliyun API error (${response.status}): ${message}`)
+    const message = isRecord(body) && typeof body.message === 'string'
+      ? body.message
+      : isRecord(body) && typeof body.code === 'string'
+        ? body.code
+        : response.statusText
+    throw new AliyunApiError(response.status, message)
   }
   return body
 }
@@ -286,6 +357,13 @@ function sanitizeFilename(filename: string): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function getErrorCode(error: unknown): string | null {
+  if (!error || typeof error !== 'object') return null
+  if ('code' in error && typeof error.code === 'string') return error.code
+  if ('cause' in error) return getErrorCode(error.cause)
+  return null
 }
 
 function readRecordField(value: unknown, field: string): Record<string, unknown> {
