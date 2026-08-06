@@ -37,7 +37,9 @@ export default function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // 匹配所有页面和 API，除了 Next.js 内部资源和静态资源
-    '/((?!_next/static|_next/image|_next/data).*)',
+    // 匹配所有页面和 API，除了：
+    // - Next.js 内部资源和静态资源
+    // - 文件上传接口（大文件上传不能经过 proxy，否则 body 会被缓冲截断）
+    '/((?!_next/static|_next/image|_next/data|api/materials/upload).*)',
   ],
 }

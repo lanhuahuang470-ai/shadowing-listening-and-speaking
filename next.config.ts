@@ -21,8 +21,9 @@ const nextConfig: NextConfig = {
   },
 
   experimental: {
-    // 中间件请求体大小上限：1GB（防止大文件上传被中间件截断）
-    middlewareClientMaxBodySize: '1gb',
+    // Proxy（原 Middleware）请求体大小上限：1GB
+    // 注意：上传接口已从 proxy matcher 中排除，避免 body 被缓冲
+    proxyClientMaxBodySize: '1gb',
   },
 };
 
