@@ -3,10 +3,20 @@
 import { Suspense, useState, type FormEvent } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 
+// 安全地解析跳转目标：只允许相对路径，防止开放重定向
+function getSafeNext(raw: string | null): string {
+  if (!raw) return '/'
+  // 只允许以 / 开头且不是 // 的相对路径
+  if (!raw.startsWith('/') || raw.startsWith('//')) return '/'
+  // 不允许包含协议或域名
+  if (/^https?:\/\//i.test(raw) || /^\/\//.test(raw)) return '/'
+  return raw
+}
+
 function LoginForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const next = searchParams.get('next') || '/'
+  const next = getSafeNext(searchParams.get('next'))
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)

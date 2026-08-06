@@ -6,7 +6,7 @@ const LOGIN_API_PATH = '/api/auth/login'
 // 这些路径即使未登录也允许访问
 const PUBLIC_PATHS = [LOGIN_PATH, LOGIN_API_PATH, '/favicon.ico']
 
-export default function proxy(request: NextRequest) {
+export default function middleware(request: NextRequest) {
   // 没有设置密码就放行（本地开发模式）
   if (!isPasswordEnabled()) return NextResponse.next()
 
@@ -20,9 +20,13 @@ export default function proxy(request: NextRequest) {
   const token = request.cookies.get(getAuthCookieName())?.value
 
   if (!verifyAuthToken(token)) {
+    // API 请求返回 401 JSON，而不是重定向到 HTML 页面
+    if (pathname.startsWith('/api/')) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
     // 未登录，跳转到登录页，带上原始路径以便登录后跳回
     const loginUrl = new URL(LOGIN_PATH, request.url)
-    if (pathname !== '/' && !pathname.startsWith('/api/')) {
+    if (pathname !== '/') {
       loginUrl.searchParams.set('next', pathname)
     }
     return NextResponse.redirect(loginUrl)

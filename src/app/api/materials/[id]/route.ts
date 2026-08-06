@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { localMaterialsStore } from '@/lib/server-materials'
 import type { SubtitleCue } from '@/lib/types'
+import { isLoggedIn } from '@/lib/auth'
 
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!(await isLoggedIn())) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
     const material = await localMaterialsStore.get((await params).id)
     if (!material) return NextResponse.json({ error: 'Material not found' }, { status: 404 })
     return NextResponse.json({ material })
@@ -21,6 +25,9 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!(await isLoggedIn())) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
     const body: unknown = await request.json()
     if (!isSubtitleUpdate(body)) {
       return NextResponse.json({ error: 'Invalid subtitles' }, { status: 400 })
@@ -40,6 +47,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!(await isLoggedIn())) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
     const deleted = await localMaterialsStore.delete((await params).id)
     if (!deleted) return NextResponse.json({ error: 'Material not found' }, { status: 404 })
     return NextResponse.json({ deleted: true })

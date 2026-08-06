@@ -14,6 +14,47 @@ export interface CreateMaterialData {
   translationWarning?: string
 }
 
+const VALID_DIFFICULTIES: DifficultyLevel[] = ['beginner', 'intermediate', 'advanced']
+const VALID_SOURCES: MaterialSource[] = ['local', 'youtube', 'builtin', 'text']
+const VALID_MEDIA_TYPES: MediaType[] = ['audio', 'video']
+const MAX_TITLE_LENGTH = 200
+const MAX_SUBTITLES = 5000
+
+export function isValidCreateMaterialData(value: unknown): value is CreateMaterialData {
+  if (!value || typeof value !== 'object') return false
+
+  const v = value as Record<string, unknown>
+
+  // 必需字段检查
+  if (typeof v.title !== 'string' || !v.title.trim() || v.title.length > MAX_TITLE_LENGTH) return false
+  if (typeof v.difficulty !== 'string' || !VALID_DIFFICULTIES.includes(v.difficulty as DifficultyLevel)) return false
+  if (typeof v.source !== 'string' || !VALID_SOURCES.includes(v.source as MaterialSource)) return false
+  if (typeof v.mediaType !== 'string' || !VALID_MEDIA_TYPES.includes(v.mediaType as MediaType)) return false
+  if (typeof v.audioPath !== 'string' || !v.audioPath.startsWith('/api/materials/serve/')) return false
+  if (typeof v.duration !== 'number' || !Number.isFinite(v.duration) || v.duration < 0) return false
+  if (!Array.isArray(v.subtitles) || v.subtitles.length > MAX_SUBTITLES) return false
+
+  // 翻译警告可选，但如果有必须是字符串
+  if (v.translationWarning !== undefined && typeof v.translationWarning !== 'string') return false
+
+  // 验证每个字幕条目
+  return v.subtitles.every((cue: unknown) => isValidSubtitleCue(cue))
+}
+
+function isValidSubtitleCue(value: unknown): value is SubtitleCue {
+  if (!value || typeof value !== 'object') return false
+
+  const cue = value as Record<string, unknown>
+
+  if (typeof cue.index !== 'number' || !Number.isInteger(cue.index) || cue.index < 0) return false
+  if (typeof cue.startTime !== 'number' || !Number.isFinite(cue.startTime) || cue.startTime < 0) return false
+  if (typeof cue.endTime !== 'number' || !Number.isFinite(cue.endTime) || cue.endTime <= cue.startTime) return false
+  if (typeof cue.text !== 'string') return false
+  if (cue.translation !== undefined && typeof cue.translation !== 'string') return false
+
+  return true
+}
+
 interface MaterialIndex {
   version: 1
   materials: Material[]

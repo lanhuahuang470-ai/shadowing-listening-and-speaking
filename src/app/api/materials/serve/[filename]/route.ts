@@ -2,26 +2,44 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
+import { isLoggedIn } from '@/lib/auth'
 
 const DATA_DIR = join(process.cwd(), 'data', 'materials')
+// 允许的文件扩展名白名单
+const ALLOWED_EXTENSIONS = ['mp3', 'wav', 'ogg', 'webm', 'm4a', 'mp4', 'm4v', 'mov']
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ filename: string }> }
 ) {
   try {
+    // 鉴权检查
+    if (!(await isLoggedIn())) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
     const { filename } = await params
+
+    // 文件名白名单校验：只允许 nanoid 风格 + 合法扩展名，防止路径遍历
+    const ext = filename.split('.').pop()?.toLowerCase() || ''
+    if (!ALLOWED_EXTENSIONS.includes(ext)) {
+      return NextResponse.json({ error: 'Invalid file type' }, { status: 400 })
+    }
+    // 文件名只能包含字母、数字、下划线、短横线和一个点（扩展名分隔）
+    if (!/^[a-zA-Z0-9_-]+\.[a-z0-9]+$/.test(filename)) {
+      return NextResponse.json({ error: 'Invalid filename' }, { status: 400 })
+    }
+
     const rootDir = resolve(DATA_DIR)
     const filePath = resolve(rootDir, filename)
 
-    // Prevent path traversal
+    // 双重防护：路径遍历检查
     if (filePath !== rootDir && !filePath.startsWith(`${rootDir}${sep}`)) {
       return NextResponse.json({ error: 'Invalid path' }, { status: 400 })
     }
 
     const fileStat = await stat(filePath)
     const range = request.headers.get('range')
-    const ext = filename.split('.').pop()?.toLowerCase()
     const mimeTypes: Record<string, string> = {
       mp3: 'audio/mpeg',
       wav: 'audio/wav',
@@ -32,7 +50,7 @@ export async function GET(
       m4v: 'video/mp4',
       mov: 'video/quicktime',
     }
-    const contentType = mimeTypes[ext || ''] || 'application/octet-stream'
+    const contentType = mimeTypes[ext] || 'application/octet-stream'
 
     if (range) {
       const byteRange = parseByteRange(range, fileStat.size)
@@ -56,7 +74,7 @@ export async function GET(
           'Content-Length': String(end - start + 1),
           'Content-Range': `bytes ${start}-${end}/${fileStat.size}`,
           'Accept-Ranges': 'bytes',
-          'Cache-Control': 'public, max-age=31536000, immutable',
+          'Cache-Control': 'private, max-age=31536000, immutable',
         },
       })
     }
@@ -68,7 +86,7 @@ export async function GET(
         'Content-Type': contentType,
         'Content-Length': fileStat.size.toString(),
         'Accept-Ranges': 'bytes',
-        'Cache-Control': 'public, max-age=31536000, immutable',
+        'Cache-Control': 'private, max-age=31536000, immutable',
       },
     })
   } catch {

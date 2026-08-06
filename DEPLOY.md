@@ -100,6 +100,7 @@ nano .env.local
 ```
 DASHSCOPE_API_KEY=你的阿里云百炼APIKey
 ACCESS_PASSWORD=你设置的访问密码
+SERVER_SECRET=随便填一串随机字符，越长越安全
 ```
 
 按 `Ctrl+O` 保存，回车确认文件名，再按 `Ctrl+X` 退出。
@@ -107,6 +108,9 @@ ACCESS_PASSWORD=你设置的访问密码
 > 注意：
 > - `ACCESS_PASSWORD` 不设置的话，登录功能不启用，任何人都能访问
 > - 密码建议用字母+数字+符号组合，别用"词+年份"这种好猜的
+> - **`SERVER_SECRET` 必须设置**（如果设置了 ACCESS_PASSWORD），用于签名 token，建议填 32 位以上随机字符
+> - `SERVER_SECRET` 改了会导致所有已登录用户失效，需要重新登录
+> - 生成随机密钥的方法：`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
 
 ---
 
@@ -206,5 +210,5 @@ pm2 restart shadow-reading
 你的服务器是"无固定流量"按流量计费（约 0.8 元/GB），注意：
 
 1. 在阿里云控制台设置 **消费告警**（预算与成本 → 消费预警），设个每月上限
-2. 应用已限制单文件最大 200MB，避免超大视频
+2. 应用已限制单文件最大 1 GB，避免超大视频
 3. 视频存多了占磁盘空间，40GB 系统盘注意清理不用的视频
