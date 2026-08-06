@@ -6,7 +6,7 @@ import { isLoggedIn } from '@/lib/auth'
 
 const DATA_DIR = join(process.cwd(), 'data', 'materials')
 // 允许的文件扩展名白名单
-const ALLOWED_EXTENSIONS = ['mp3', 'wav', 'ogg', 'webm', 'm4a', 'mp4', 'm4v', 'mov']
+const ALLOWED_EXTENSIONS = ['mp3', 'wav', 'ogg', 'webm', 'm4a', 'mp4', 'm4v', 'mov', 'aac', 'flac']
 
 export async function GET(
   request: NextRequest,
@@ -41,6 +41,7 @@ export async function GET(
     const fileStat = await stat(filePath)
     const range = request.headers.get('range')
     const mimeTypes: Record<string, string> = {
+      // 白名单中的扩展名都必须有对应 MIME 类型，否则浏览器无法正确播放
       mp3: 'audio/mpeg',
       wav: 'audio/wav',
       ogg: 'audio/ogg',
@@ -49,6 +50,8 @@ export async function GET(
       mp4: 'video/mp4',
       m4v: 'video/mp4',
       mov: 'video/quicktime',
+      aac: 'audio/aac',
+      flac: 'audio/flac',
     }
     const contentType = mimeTypes[ext] || 'application/octet-stream'
 

@@ -149,6 +149,8 @@ function parseFormStream(
     let mediaFile: ParsedForm['mediaFile'] = null
     let subtitleContent: string | null = null
     const tmpFiles: string[] = []
+    // 跟踪所有文件写入操作，确保 busboy finish 时文件已写入磁盘
+    const writePromises: Promise<void>[] = []
 
     bb.on('file', (name: string, stream: Readable, info: FileInfo) => {
       const { filename, mimeType } = info
@@ -174,15 +176,19 @@ function parseFormStream(
 
         stream.pipe(writeStream)
 
-        writeStream.on('finish', () => {
-          if (!rejected) {
-            mediaFile = { path: tmpPath, filename, contentType: mimeType }
-          }
-        })
-
-        writeStream.on('error', (err: NodeJS.ErrnoException) => {
-          if (!rejected) reject(err)
-        })
+        // 用 Promise 跟踪文件写入完成
+        writePromises.push(new Promise<void>((resolveWrite, rejectWrite) => {
+          writeStream.on('finish', () => {
+            if (!rejected) {
+              mediaFile = { path: tmpPath, filename, contentType: mimeType }
+            }
+            resolveWrite()
+          })
+          writeStream.on('error', (err: NodeJS.ErrnoException) => {
+            if (!rejected) reject(err)
+            rejectWrite(err)
+          })
+        }))
       } else if (name === 'subtitle') {
         const chunks: Buffer[] = []
         stream.on('data', (chunk: Buffer) => chunks.push(chunk))
@@ -198,7 +204,10 @@ function parseFormStream(
     })
 
     bb.on('finish', () => {
-      resolve({ mediaFile, subtitleContent, tmpFiles })
+      // 等所有文件写入磁盘完成后再 resolve
+      Promise.all(writePromises)
+        .then(() => resolve({ mediaFile, subtitleContent, tmpFiles }))
+        .catch((err: Error) => reject(err))
     })
 
     bb.on('error', (err: Error) => {
@@ -208,16 +217,26 @@ function parseFormStream(
     // 将 request body 流转给 busboy
     if (request.body) {
       const reader = request.body.getReader()
+      let rejected = false
       const pump = () => {
         reader.read().then(({ done, value }: { done: boolean; value: Uint8Array | undefined }) => {
+          if (rejected) return
           if (done) {
             bb.end()
             return
           }
-          bb.write(value)
-          pump()
+          // 背压处理：写入过快时暂停读取，等 busboy 缓冲区排空再继续
+          const canContinue = bb.write(value)
+          if (canContinue) {
+            pump()
+          } else {
+            bb.once('drain', pump)
+          }
         }).catch((err: Error) => {
-          reject(err)
+          if (!rejected) {
+            rejected = true
+            reject(err)
+          }
         })
       }
       pump()
