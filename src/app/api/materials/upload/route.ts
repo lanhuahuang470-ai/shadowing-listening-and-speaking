@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { mkdir, unlink, rename } from 'fs/promises'
 import { createWriteStream } from 'fs'
 import { join } from 'path'
+import type { Readable } from 'stream'
 import { nanoid } from 'nanoid'
 import busboy from 'busboy'
-import type { BusboyFileStream, FileInfo } from 'busboy'
 import { createAliyunBilingualSubtitles } from '@/lib/aliyun-media'
 import { isLoggedIn } from '@/lib/auth'
 
@@ -16,6 +16,13 @@ const DATA_DIR = join(process.cwd(), 'data', 'materials')
 const MAX_UPLOAD_BYTES = 1024 * 1024 * 1024
 // 允许的文件扩展名白名单（与 serve 路由保持一致）
 const ALLOWED_EXTENSIONS = ['mp3', 'wav', 'ogg', 'webm', 'm4a', 'mp4', 'm4v', 'mov', 'aac', 'flac']
+
+// busboy file 事件回调的 info 参数类型
+interface FileInfo {
+  filename: string
+  mimeType: string
+  encoding: string
+}
 
 interface ParsedForm {
   mediaFile: { path: string; filename: string; contentType: string } | null
@@ -143,7 +150,7 @@ function parseFormStream(
     let subtitleContent: string | null = null
     const tmpFiles: string[] = []
 
-    bb.on('file', (name: string, stream: BusboyFileStream, info: FileInfo) => {
+    bb.on('file', (name: string, stream: Readable, info: FileInfo) => {
       const { filename, mimeType } = info
 
       if (name === 'media' || name === 'audio') {

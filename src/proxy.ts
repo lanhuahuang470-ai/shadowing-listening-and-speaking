@@ -6,7 +6,7 @@ const LOGIN_API_PATH = '/api/auth/login'
 // 这些路径即使未登录也允许访问
 const PUBLIC_PATHS = [LOGIN_PATH, LOGIN_API_PATH, '/favicon.ico']
 
-export default function middleware(request: NextRequest) {
+export default function proxy(request: NextRequest) {
   // 没有设置密码就放行（本地开发模式）
   if (!isPasswordEnabled()) return NextResponse.next()
 
