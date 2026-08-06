@@ -8,8 +8,8 @@ import { nanoid } from 'nanoid'
 import { createAliyunBilingualSubtitles } from '@/lib/aliyun-media'
 
 const DATA_DIR = join(process.cwd(), 'data', 'materials')
-// 单个文件最大 200 MB，防止超大文件占用磁盘和流量
-const MAX_UPLOAD_BYTES = 200 * 1024 * 1024
+// 单个文件最大 1 GB，防止超大文件占用磁盘和流量
+const MAX_UPLOAD_BYTES = 1024 * 1024 * 1024
 
 export async function POST(request: NextRequest) {
   try {
@@ -17,7 +17,7 @@ export async function POST(request: NextRequest) {
     const contentLength = request.headers.get('content-length')
     if (contentLength && Number(contentLength) > MAX_UPLOAD_BYTES) {
       return NextResponse.json(
-        { error: '文件太大，最大支持 200 MB' },
+        { error: '文件太大，最大支持 1 GB' },
         { status: 413 }
       )
     }

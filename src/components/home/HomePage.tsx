@@ -45,9 +45,9 @@ export default function HomePage() {
     setError('')
 
     // 前端先检查大小，避免浪费上传流量
-    const maxSize = 200 * 1024 * 1024
+    const maxSize = 1024 * 1024 * 1024
     if (file.size > maxSize) {
-      setError('文件太大，最大支持 200 MB。')
+      setError('文件太大，最大支持 1 GB。')
       return
     }
 
